@@ -1,0 +1,20 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+
+# Secrets
+.env
+
+# Local database
+data/*.db
+data/*.sqlite*
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store
+
+# Project documents (kept local only)
+docs/
