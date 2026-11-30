@@ -12,6 +12,12 @@ pip install -r requirements.txt
 cp .env.example .env   # then fill in the values
 ```
 
+## Demo data
+
+```bash
+python -m core.seed --reset   # login: demo / demo1234
+```
+
 ## Run
 
 ```bash

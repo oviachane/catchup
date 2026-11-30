@@ -33,11 +33,11 @@
 **Livrable :** projet vide qui démarre (`streamlit run`) et `pytest` qui passe.
 
 ### Phase 1 – Modèle de données et SQLite (M1)
-- [ ] Entités : User, Course, ClassSession (EDT hebdo), Task, FixedCommitment (job, trajets…), Disruption, RecoveryAction, Plan, PlannedBlock
-- [ ] Attributs des tâches : titre, type, deadline, durée, priorité, dépendances, statut, flag « hypothèse »
-- [ ] Couche d'accès à la BD (création / lecture / mise à jour / suppression)
-- [ ] Règles de priorité de base par type de tâche (examen, devoir noté, exercice optionnel…)
-- [ ] Script de données synthétiques : 1 étudiant, 5–10 cours, 20–50 tâches, plusieurs semaines
+- [x] Entités : User, Course, ClassSession (EDT hebdo), Task, StudyWindow (heures d'étude), FixedCommitment (job, examens…), Disruption, RecoveryAction, Plan, PlannedBlock
+- [x] Attributs des tâches : titre, type, deadline, durée, priorité, dépendances, statut, flag « hypothèse »
+- [x] Couche d'accès à la BD (création / lecture / mise à jour / suppression)
+- [x] Règles de priorité de base par type de tâche (examen, devoir noté, exercice optionnel…)
+- [x] Script de données synthétiques : 1 étudiant, 5–10 cours, 20–50 tâches, plusieurs semaines
 
 **Livrable :** base de données remplie + tests unitaires du modèle.
 
