@@ -1,0 +1,300 @@
+\documentclass[11pt,a4paper]{article}
+
+% ---------------------------------------------------------------------------
+% Packages
+% ---------------------------------------------------------------------------
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{graphicx}          % figures (screenshots, diagrams)
+\usepackage{booktabs}          % clean tables
+\usepackage{tabularx}
+\usepackage{float}
+\usepackage{enumitem}
+\usepackage{xcolor}
+\usepackage{listings}          % prompts and code excerpts
+\usepackage{tikz}              % workflow diagram
+\usetikzlibrary{positioning, arrows.meta, shapes}
+\usepackage[hidelinks]{hyperref}
+
+\lstset{basicstyle=\ttfamily\small, breaklines=true, frame=single, columns=fullflexible}
+
+% ---------------------------------------------------------------------------
+% Title
+% ---------------------------------------------------------------------------
+\title{CatchUp: The Student Academic Planner\\[0.3em]
+       \large Final Report}
+\author{Ovia CHANEMOUGANANDAM}
+\date{December 2026}
+
+\begin{document}
+
+\maketitle
+
+% Optional
+% \begin{abstract}
+% \end{abstract}
+
+% \tableofcontents
+% \newpage
+
+% ===========================================================================
+\section{Background}
+% ===========================================================================
+
+\subsection{Problem and context}
+% Describe the problem and its context.
+
+University students manage many academic commitments at the same time: lectures, tutorials and
+labs, graded assignments, group projects, exam revision and personal reading. Many of them also
+have fixed commitments outside their studies, such as a part-time job, sport or a long commute.
+Keeping track of all of this is already demanding when everything goes as planned.
+
+The difficulty increases sharply when an unexpected event disrupts the schedule: an illness, a
+missed class, an assignment that could not be finished on time, or a week with less available
+time than usual. Recovering from such a disruption involves more than moving overdue tasks to
+later dates. The student has to:
+\begin{itemize}[noitemsep]
+    \item work out what was missed (which classes, which material, which deadlines);
+    \item identify new work created by the disruption, such as catching up on a missed
+          lecture or redoing a lab;
+    \item remember the actions that involve other people: asking a classmate for notes,
+          contacting a professor, informing project teammates, or requesting an extension;
+    \item reorganise the remaining time so that the catch-up work fits around the classes,
+          fixed commitments and upcoming deadlines that have not moved.
+\end{itemize}
+
+Existing tools only cover part of this process. Calendars and to-do lists record commitments,
+and many planners can postpone a task, but none of them reasons about the consequences of
+a disruption. The student must still do the analysis and the reorganisation by hand, at the very
+moment when time and energy are most limited.
+
+CatchUp addresses this gap. It is an academic planner that centralises a student's courses,
+weekly timetable, tasks and availability, and adds an AI agent that turns a free-text
+description of a disruption into a concrete recovery plan, which the student reviews and
+approves before it is applied.
+
+\subsection{Why the problem matters}
+% Explain why the problem matters.
+
+Disruptions are a normal part of student life rather than rare exceptions. When they are handled
+poorly, their effects accumulate: missed material makes the following classes harder to follow,
+postponed work collides with the next deadlines, and actions that would have been easy at the
+time (asking for notes, warning a teammate, requesting an extension) become harder or impossible
+once the deadline has passed.
+
+The manual reorganisation itself also has a cost. It takes time and attention that the student
+would rather spend catching up, and it is error-prone: under pressure, it is easy to overlook a
+deadline at risk or a non-academic action. The timing makes this worse: the reorganisation is
+needed right after the disruption, when the student is often still tired or unwell and already
+behind, so the planning effort competes directly with the catch-up work itself.
+
+The burden is also uneven. Students with a part-time job, a long commute or family
+responsibilities have little free time to absorb an unexpected loss of a few days, and students
+early in their studies have not yet developed strategies to prioritise under pressure. For them,
+a single missed week can turn into several weeks of accumulated delay. A tool that quickly shows
+what was affected, what must be done and when it can realistically be done therefore reduces
+both the workload of recovering and the risk that a short disruption grows into a lasting
+problem.
+
+\subsection{Why an LLM agent}
+% Why an LLM agent is a suitable approach, compared with a non-agent solution.
+
+A non-agent solution could take two forms. A traditional planner lets the student move
+tasks manually: it does not identify what a disruption affects. A rule-based assistant
+could ask the student to fill in a form (dates, courses, cause) and apply fixed rules. Such a
+system works for the cases its designer anticipated, but it requires the student to describe
+the situation in the system's terms, and it cannot cope with the variety of real descriptions
+(``I had a fever since Tuesday evening and only went to the lab on Thursday'').
+
+An LLM agent is suited to the parts of the problem that require understanding and
+judgement:
+\begin{itemize}[noitemsep]
+    \item \textbf{Interpreting free text.} The student describes the event in their own words and
+          language; the agent extracts the affected period and courses, resolves relative dates
+          such as ``yesterday'' or ``on Tuesday'', and separates confirmed facts from
+          assumptions.
+    \item \textbf{Asking when information is missing.} Instead of guessing, the agent can ask a
+          short, targeted question, for example which days were affected.
+    \item \textbf{Reasoning about consequences.} From the student's own data (timetable, tasks
+          and deadlines), the agent proposes catch-up tasks with estimated durations and the
+          actions involving other people that a purely scheduling tool would ignore.
+\end{itemize}
+
+An LLM alone, however, is not reliable enough to build a schedule: it can make arithmetic
+mistakes, overlook a constraint or invent a deadline. CatchUp therefore combines the agent with
+deterministic components. The impact of a disruption (missed classes, affected tasks, deadlines
+at risk) is computed directly from the timetable, and the final schedule is produced and
+validated by a rule-based planning engine that never moves fixed commitments or confirmed
+deadlines. The LLM is used only where language understanding is needed, and every proposal is
+reviewed by the student before it is applied.
+
+% ===========================================================================
+\section{Objectives}
+% ===========================================================================
+
+\subsection{Project goals}
+% State the specific goals of the project.
+
+The project aims to build a working prototype of CatchUp for a single student whose data is
+entered manually, running locally. Its specific goals are the following.
+
+\begin{enumerate}[label=\textbf{G\arabic*.}, leftmargin=*, noitemsep]
+    \item \textbf{Centralise academic planning.} Let the student manage, in one interface, their
+          courses, weekly class timetable, study hours, fixed commitments (job, sport, exams) and
+          tasks with deadlines, estimated durations and prerequisites.
+    \item \textbf{Understand a disruption described in natural language.} Extract the affected
+          period and courses from a free-text description, ask short clarification questions
+          when essential information is missing, and separate confirmed facts from assumptions.
+    \item \textbf{Analyse the impact and propose a recovery.} Identify the missed classes, the
+          affected tasks and the deadlines at risk, then propose catch-up tasks with estimated
+          durations and the actions involving other people (getting notes, contacting a
+          professor, informing teammates, requesting an extension).
+    \item \textbf{Produce feasible schedules the student controls.} Generate two to three
+          alternative plans that respect classes, fixed commitments, study hours, deadlines and
+          prerequisites, explain each of them, and let the student choose one, adjust it by moving
+          and locking blocks, and approve it before it is applied.
+    \item \textbf{Adapt to what actually happens.} Let the student report sessions as done,
+          partly done or not done, detect blocks that no longer fit after a timetable change,
+          and re-plan the remaining work around the blocks the student fixed.
+    \item \textbf{Remain reliable and respectful of the student's data.} Never invent a
+          deadline, never contact anyone on the student's behalf, never silently move a fixed
+          commitment or a confirmed deadline, and send the language model only the data needed
+          for each step.
+\end{enumerate}
+
+\subsection{Success criteria}
+% Define how success is judged (e.g. accuracy, task completion rate, time saved).
+
+Success is judged on predefined disruption and planning scenarios built on a synthetic dataset
+(one student, six courses, thirty tasks over four weeks), following the evaluation plan of the
+technical requirements. Each scenario specifies what a correct answer must contain, so that
+every check is either passed or failed. Table~\ref{tab:criteria} lists the criteria, how they
+are measured and the target for the prototype.
+
+\begin{table}[H]
+    \centering
+    \caption{Success criteria, metrics and targets.}
+    \label{tab:criteria}
+    \begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{3.2cm} X >{\raggedright\arraybackslash}p{2.6cm}}
+        \toprule
+        Criterion & Metric & Target \\
+        \midrule
+        Recovery action coverage
+            & Share of the expected affected courses that receive a catch-up task, and of the
+              expected action types (e.g.\ get materials, contact a professor) that are proposed;
+              catch-up tasks scheduled within one week.
+            & 100\% of the scenario expectations \\
+        \addlinespace
+        Scheduling feasibility
+            & Number of constraint violations found by an independent validator (overlaps with
+              classes or commitments, blocks outside study hours or after a deadline,
+              prerequisites out of order, tasks dropped without explanation) over all generated
+              plans.
+            & 0 violations; 2--3 distinct plans \\
+        \addlinespace
+        Adaptability
+            & After unfinished sessions, reduced availability, a timetable change or a manual
+              edit: the re-planned schedule is valid, unfinished work is placed again after the
+              current time, and blocks fixed by the student are kept.
+            & All scenarios pass \\
+        \addlinespace
+        Information reliability
+            & The agent asks a question when the affected days are unknown, identifies the
+              correct period, and no unconfirmed deadline reaches the student.
+            & All scenarios pass; 0 invented deadlines \\
+        \addlinespace
+        Performance
+            & Time to generate the plans and the agent's answer.
+            & Under 30 seconds \\
+        \bottomrule
+    \end{tabularx}
+\end{table}
+
+Time saved for students and their satisfaction are the ultimate measures of usefulness, but
+they require a study with real users, which is outside the scope of this prototype (see
+Section~\ref{sec:limitations}).
+
+% ===========================================================================
+\section{Agent design and implementation}
+% ===========================================================================
+
+\subsection{System overview}
+% Overview of the system, with a diagram of the workflow.
+
+\begin{figure}[H]
+    \centering
+    % Workflow diagram (TikZ or \includegraphics)
+    \caption{Workflow of the CatchUp agent.}
+    \label{fig:workflow}
+\end{figure}
+
+\subsection{Model, tools and data sources}
+% Model(s), tools the agent can call, data sources.
+
+\subsection{Key prompts and design decisions}
+% Key prompts and the design decisions behind them.
+
+\subsection{Planning, acting and error handling}
+% How the agent plans, acts, and handles errors.
+
+% ===========================================================================
+\section{Results and analysis}
+% ===========================================================================
+
+\subsection{Evaluation method}
+% How the agent was evaluated (test cases, data, metrics).
+
+\subsection{Results}
+% Results with tables or figures.
+
+\begin{table}[H]
+    \centering
+    \caption{Evaluation results.}
+    \label{tab:results}
+    \begin{tabular}{lc}
+        \toprule
+        Criterion & Passed \\
+        \midrule
+         & \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+\subsection{Example of the agent working well}
+% At least one success example.
+
+\subsection{Failure case and analysis}
+% At least one failure case, and why it occurred.
+
+\subsection{Tableau visualisations}
+% If any Tableau vis results, include them (otherwise remove this subsection).
+
+% ===========================================================================
+\section{Limitations and future work}
+\label{sec:limitations}
+% ===========================================================================
+
+\subsection{Limitations}
+% Limitations of the current agent (e.g. reliability, cost, scope).
+
+\subsection{Future work}
+% Concrete next steps to address them.
+
+% ===========================================================================
+\section*{References}
+\addcontentsline{toc}{section}{References}
+% ===========================================================================
+% All papers, tools, libraries and datasets used.
+
+% Uncomment once the first reference is added (an empty list does not compile).
+% \begin{thebibliography}{99}
+%     \bibitem{key} Author, \emph{Title}, Year. \url{https://...}
+% \end{thebibliography}
+
+% ===========================================================================
+% \appendix
+% \section{Appendix}
+% ===========================================================================
+
+\end{document}

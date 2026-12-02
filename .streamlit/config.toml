@@ -1,0 +1,41 @@
+# CatchUp colour theme, based on the palette:
+#   Powder pink  #D5A18A   Clay rose     #AA5C56   Golden sage #928238
+#   Oxblood      #651F18   Smoked moss   #4F4824
+# Text colours were checked for WCAG AA contrast (>= 4.5:1) on their backgrounds.
+
+[theme]
+base = "light"
+primaryColor = "#AA5C56"              # clay rose: buttons, selections
+backgroundColor = "#FBF6F2"           # warm cream
+secondaryBackgroundColor = "#F2E3DA"  # powder pink, lightened: inputs, cards
+textColor = "#3B2420"                 # deep oxblood brown
+linkColor = "#651F18"                 # oxblood
+borderColor = "#E3CBBE"
+dataframeHeaderBackgroundColor = "#F2E3DA"
+headingFont = "serif"
+baseRadius = "0.6rem"
+
+redColor = "#651F18"                  # oxblood: overdue, errors
+redBackgroundColor = "#F3DCD7"
+redTextColor = "#651F18"
+greenColor = "#928238"                # golden sage: success accents
+greenBackgroundColor = "#ECE8D2"
+greenTextColor = "#4F4824"            # smoked moss (sage is too light for text)
+orangeColor = "#D5A18A"               # powder pink: warnings
+orangeBackgroundColor = "#F6E6DD"
+orangeTextColor = "#7A3B2E"
+blueColor = "#4F4824"                 # info messages use the moss tone
+blueBackgroundColor = "#EEEBE0"
+blueTextColor = "#4F4824"
+grayTextColor = "#7A6560"
+chartCategoricalColors = ["#AA5C56", "#928238", "#651F18", "#D5A18A", "#4F4824"]
+
+[theme.sidebar]
+backgroundColor = "#4F4824"           # smoked moss
+secondaryBackgroundColor = "#5E5733"
+textColor = "#FBF6F2"
+primaryColor = "#D5A18A"              # powder pink
+borderColor = "#6B6440"
+
+[client]
+toolbarMode = "minimal"   # hide the "Deploy" button; keep only the ⋮ menu

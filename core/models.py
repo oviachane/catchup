@@ -71,6 +71,12 @@ class ActionStatus(str, Enum):
     DONE = "done"
 
 
+class AdjustmentKind(str, Enum):
+    CAPACITY = "capacity"  # at most `minutes` of study per day
+    UNAVAILABLE = "unavailable"  # no study (whole days, or between start_time and end_time)
+    STUDY_WINDOW = "study_window"  # study only between start_time and end_time
+
+
 class PlanStatus(str, Enum):
     PROPOSED = "proposed"
     APPLIED = "applied"
@@ -200,4 +206,24 @@ class PlannedBlock:
     start: datetime
     end: datetime
     locked: bool = False  # the student pinned it; the engine must keep it
+    id: int | None = None
+
+
+@dataclass
+class PlanAdjustment:
+    """A temporary change to the student's availability, from a reported disruption.
+
+    It applies from `start_date` to `end_date` (inclusive) while its disruption
+    is open: closing the disruption returns the schedule to normal.
+    """
+
+    user_id: int
+    disruption_id: int
+    kind: AdjustmentKind
+    start_date: date
+    end_date: date
+    start_time: time | None = None
+    end_time: time | None = None
+    minutes: int | None = None  # CAPACITY: maximum study minutes per day
+    note: str = ""
     id: int | None = None

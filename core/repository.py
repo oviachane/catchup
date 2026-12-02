@@ -19,6 +19,7 @@ from core.models import (
     Disruption,
     FixedCommitment,
     Plan,
+    PlanAdjustment,
     PlannedBlock,
     RecoveryAction,
     StudyWindow,
@@ -40,6 +41,7 @@ TABLES: dict[type, str] = {
     RecoveryAction: "recovery_action",
     Plan: "plan",
     PlannedBlock: "planned_block",
+    PlanAdjustment: "plan_adjustment",
 }
 
 # Columns filled by SQLite defaults when the Python value is None.
@@ -218,3 +220,13 @@ def list_recovery_actions(conn: sqlite3.Connection, disruption_id: int) -> list[
 
 def list_plan_blocks(conn: sqlite3.Connection, plan_id: int) -> list[PlannedBlock]:
     return list_where(conn, PlannedBlock, order_by="start", plan_id=plan_id)
+
+
+def active_adjustments(conn: sqlite3.Connection, user_id: int) -> list[PlanAdjustment]:
+    """Adjustments whose disruption is still open (closing a disruption ends them)."""
+    rows = conn.execute(
+        """SELECT a.* FROM plan_adjustment a JOIN disruption d ON d.id = a.disruption_id
+           WHERE a.user_id = ? AND d.status = 'open' ORDER BY a.start_date, a.id""",
+        (user_id,),
+    ).fetchall()
+    return [_row_to_obj(PlanAdjustment, r) for r in rows]

@@ -106,6 +106,21 @@ CREATE TABLE IF NOT EXISTS recovery_action (
     is_assumption INTEGER NOT NULL DEFAULT 0
 );
 
+CREATE TABLE IF NOT EXISTS plan_adjustment (
+    id            INTEGER PRIMARY KEY,
+    user_id       INTEGER NOT NULL REFERENCES user(id) ON DELETE CASCADE,
+    disruption_id INTEGER NOT NULL REFERENCES disruption(id) ON DELETE CASCADE,
+    kind          TEXT NOT NULL,
+    start_date    TEXT NOT NULL,
+    end_date      TEXT NOT NULL,
+    start_time    TEXT,
+    end_time      TEXT,
+    minutes       INTEGER CHECK (minutes IS NULL OR minutes BETWEEN 0 AND 1440),
+    note          TEXT NOT NULL DEFAULT '',
+    CHECK (start_date <= end_date),
+    CHECK (start_time IS NULL OR end_time IS NULL OR start_time < end_time)
+);
+
 CREATE TABLE IF NOT EXISTS plan (
     id            INTEGER PRIMARY KEY,
     user_id       INTEGER NOT NULL REFERENCES user(id) ON DELETE CASCADE,
@@ -128,15 +143,17 @@ CREATE TABLE IF NOT EXISTS planned_block (
 """
 
 
-def connect(path: Path | str | None = None) -> sqlite3.Connection:
+def connect(path: Path | str | None = None, check_same_thread: bool = True) -> sqlite3.Connection:
     """Open the database (creating the schema if needed).
 
-    Pass ":memory:" for a throw-away database, e.g. in tests.
+    Pass ":memory:" for a throw-away database, e.g. in tests. Streamlit reuses
+    one connection across its worker threads, so the UI passes
+    check_same_thread=False.
     """
     path = config.DATABASE_PATH if path is None else path
     if path != ":memory:":
         Path(path).parent.mkdir(parents=True, exist_ok=True)
-    conn = sqlite3.connect(path)
+    conn = sqlite3.connect(path, check_same_thread=check_same_thread)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
     conn.executescript(SCHEMA)
