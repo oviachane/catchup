@@ -237,11 +237,24 @@ def to_markdown(report: Report) -> str:
     return "\n".join(lines)
 
 
-def run(llm: LLMClient) -> Report:
+def run(llm: LLMClient, verbose: bool = False) -> Report:
     report = Report(llm.name)
-    for sc in AGENT_SCENARIOS:
+    started = time.perf_counter()
+    for number, sc in enumerate(AGENT_SCENARIOS, 1):
+        if verbose:
+            print(f"[{number}/{len(AGENT_SCENARIOS)}] {sc.key} … ", end="", flush=True)
+        before = len(report.checks)
+        scenario_start = time.perf_counter()
         run_agent_scenario(llm, sc, report)
+        if verbose:
+            new = report.checks[before:]
+            print(f"{sum(c.passed for c in new)}/{len(new)} checks passed "
+                  f"({time.perf_counter() - scenario_start:.0f} s)", flush=True)
+    if verbose:
+        print("Planning engine scenarios … ", end="", flush=True)
     run_engine_scenarios(report)
+    if verbose:
+        print(f"done. Total time: {time.perf_counter() - started:.0f} s", flush=True)
     if isinstance(llm, MockLLM):
         report.notes.append("The offline mock uses keyword rules: these agent results check the pipeline and "
                             "guardrails, not language understanding. Re-run with --provider luxia for the real model.")
@@ -262,7 +275,10 @@ def main() -> None:
     else:
         llm = MockLLM()
 
-    report = run(llm)
+    if args.provider == "luxia":
+        print(f"Running {len(AGENT_SCENARIOS)} agent scenarios with {llm.name} "
+              "(about 2 calls each; each call can take several seconds, please wait)…", flush=True)
+    report = run(llm, verbose=True)
     RESULTS_DIR.mkdir(exist_ok=True)
     path = RESULTS_DIR / f"report_{args.provider}.md"
     path.write_text(to_markdown(report), encoding="utf-8")

@@ -18,3 +18,12 @@ data/*.sqlite*
 
 # Project documents (kept local only)
 docs/
+
+# LaTeX build files
+report/*.aux
+report/*.log
+report/*.fls
+report/*.fdb_latexmk
+report/*.out
+report/*.synctex.gz
+report/*.toc
