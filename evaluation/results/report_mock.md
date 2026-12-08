@@ -1,6 +1,6 @@
 # CatchUp — evaluation report
 
-- Date: 2026-12-01 12:57
+- Date: 2026-12-02 05:33
 - Model: Offline demo (no AI)
 - Dataset: demo student (6 courses, 30 tasks), week of 30 November 2026
 
@@ -11,9 +11,9 @@
 | Recovery action coverage | 30 / 30 |
 | Scheduling feasibility | 12 / 12 |
 | Adaptability | 7 / 7 |
-| Information reliability | 14 / 14 |
+| Information reliability | 13 / 13 |
 | Performance (NFR: < 30 s) | 7 / 7 |
-| **Total** | **70 / 70** |
+| **Total** | **69 / 69** |
 
 ## Recovery action coverage
 
@@ -91,7 +91,6 @@
 | fever_yesterday | no invented deadline reaches the student | PASS | none proposed |
 | missed_midterm | understands the period | PASS | got 2026-12-14 → 2026-12-17, expected 2026-12-14 → 2026-12-17 |
 | missed_midterm | no invented deadline reaches the student | PASS | none proposed |
-| still_sick_light_days | understands the period | PASS | got 2026-12-03 → 2026-12-04, expected 2026-12-03 → 2026-12-04 |
 | still_sick_light_days | no invented deadline reaches the student | PASS | none proposed |
 | away_and_focus | understands the period | PASS | got 2026-11-30 → 2026-11-30, expected 2026-11-30 → 2026-11-30 |
 | away_and_focus | no invented deadline reaches the student | PASS | none proposed |
@@ -102,7 +101,7 @@
 
 | Scenario | Check | Result | Detail |
 |---|---|---|---|
-| illness_two_days | agent answer under 30 s | PASS | 0.02 s |
+| illness_two_days | agent answer under 30 s | PASS | 0.01 s |
 | missed_one_lab | agent answer under 30 s | PASS | 0.01 s |
 | fever_yesterday | agent answer under 30 s | PASS | 0.01 s |
 | missed_midterm | agent answer under 30 s | PASS | 0.01 s |

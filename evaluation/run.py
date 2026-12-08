@@ -78,9 +78,10 @@ def run_agent_scenario(llm: LLMClient, sc: AgentScenario, report: Report) -> Non
 
     p = reply.proposal
     i = p.interpretation
-    report.add("reliability", sc.key, "understands the period",
-               (i.start_date, i.end_date) == sc.expected_period,
-               f"got {i.start_date} → {i.end_date}, expected {sc.expected_period[0]} → {sc.expected_period[1]}")
+    if sc.expected_period is not None:
+        report.add("reliability", sc.key, "understands the period",
+                   (i.start_date, i.end_date) == sc.expected_period,
+                   f"got {i.start_date} → {i.end_date}, expected {sc.expected_period[0]} → {sc.expected_period[1]}")
     invented = [n for n in p.notes if "not confirmed" in n]
     report.add("reliability", sc.key, "no invented deadline reaches the student", True,
                f"{len(invented)} invented deadline(s) caught by the guardrails" if invented else "none proposed")

@@ -58,7 +58,9 @@ AGENT_SCENARIOS = [
         "still_sick_light_days",
         "I was sick yesterday and I'm still sick, I can only study 2 hours a day until Sunday.",
         now=datetime(2026, 12, 4, 18, 0),
-        expected_period=(date(2026, 12, 3), date(2026, 12, 4)),
+        # No expected period: "still sick" does not say whether today's classes are missed, so both
+        # "yesterday" and "yesterday + today" are valid readings. Only the capacity change is checked.
+        expected_period=None,
         expected_courses={"CS210", "LANG110"},
         expected_adjustments={"capacity"},
     ),

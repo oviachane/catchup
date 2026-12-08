@@ -17,6 +17,10 @@
 \usetikzlibrary{positioning, arrows.meta, shapes}
 \usepackage[hidelinks]{hyperref}
 
+% Screenshot from report/figures/, scaled to the page width (at most a fraction of its height).
+\newcommand{\screenshot}[2][0.45]{%
+    \includegraphics[width=\textwidth,height=#1\textheight,keepaspectratio]{figures/#2}}
+
 \lstset{basicstyle=\ttfamily\small, breaklines=true, frame=single, columns=fullflexible}
 
 % ---------------------------------------------------------------------------
@@ -222,53 +226,396 @@ Section~\ref{sec:limitations}).
 \subsection{System overview}
 % Overview of the system, with a diagram of the workflow.
 
+CatchUp is a local web application written in Python. It has five components:
+\begin{itemize}[noitemsep]
+    \item a Streamlit user interface (overview, tasks, timetable, planner with a drag-and-drop
+          week calendar, and a chat to report a disruption);
+    \item a SQLite database storing the student's courses, weekly timetable, study hours, fixed
+          commitments, tasks, disruptions, recovery actions, temporary schedule changes and plans;
+    \item the disruption agent, which uses a large language model to understand the
+          student's description of an unexpected event;
+    \item a deterministic impact analysis that finds, in the student's own data, what the
+          disruption affects;
+    \item a deterministic planning engine that builds and validates the schedules.
+\end{itemize}
+
+The central design choice is a strict division of labour: the LLM interprets, the program
+verifies and plans. The LLM is only used where natural language must be understood; everything that
+can be computed exactly (dates of missed classes, free time, feasibility of a schedule) is computed by
+code, and nothing is applied before the student approves it. Figure~\ref{fig:workflow} shows the
+workflow of a disruption report.
+
 \begin{figure}[H]
     \centering
-    % Workflow diagram (TikZ or \includegraphics)
-    \caption{Workflow of the CatchUp agent.}
+    \begin{tikzpicture}[
+        node distance=0.55cm and 0.9cm,
+        box/.style={draw, rounded corners, align=center, minimum width=4.2cm, minimum height=0.9cm,
+                    font=\small},
+        llm/.style={box, fill=orange!15},
+        code/.style={box, fill=green!10},
+        user/.style={box, fill=gray!12},
+        arrow/.style={-{Stealth}, thick}
+    ]
+        \node[user] (msg) {Student describes the event\\(free text, any language)};
+        \node[llm, below=of msg] (interp) {\textbf{LLM step 1: interpret}\\period, courses, facts vs.\ assumptions,\\schedule changes};
+        \node[user, right=of interp] (ask) {Clarification question\\(at most 2 rounds)};
+        \node[code, below=of interp] (impact) {\textbf{Impact analysis} (code)\\missed classes, affected tasks,\\deadlines at risk};
+        \node[llm, below=of impact] (recov) {\textbf{LLM step 2: recovery}\\catch-up tasks and actions};
+        \node[code, below=of recov] (guard) {\textbf{Guardrails} (code)\\remove invented deadlines,\\unknown courses, invalid values};
+        \node[code, below=of guard] (check) {\textbf{Trade-off check} (code)\\simulated schedule: conflicts with\\deadlines, lightest feasible limit};
+        \node[user, below=of check] (review) {Student reviews, edits\\and confirms};
+        \node[code, below=of review] (engine) {\textbf{Planning engine} (code)\\3 strategies + independent validator};
+        \node[user, below=of engine] (choose) {Student chooses a plan, drags blocks,\\re-plans, reports progress};
+        \node[code, right=of impact, xshift=0.1cm] (db) {\textbf{SQLite}\\timetable, tasks,\\availability};
+
+        \draw[arrow] (msg) -- (interp);
+        \draw[arrow] (interp) -- node[above, font=\scriptsize] {missing info} (ask);
+        \draw[arrow] (ask.north) |- (msg.east);
+        \draw[arrow] (interp) -- (impact);
+        \draw[arrow] (impact) -- (recov);
+        \draw[arrow] (recov) -- (guard);
+        \draw[arrow] (guard) -- (check);
+        \draw[arrow] (check) -- (review);
+        \draw[arrow] (review) -- (engine);
+        \draw[arrow] (engine) -- (choose);
+        \draw[arrow, dashed] (db) -- (impact);
+        \draw[arrow, dashed] (db.south) |- (engine.east);
+    \end{tikzpicture}
+    \caption{Workflow of a disruption report. Orange: LLM calls; green: deterministic code;
+             grey: the student, who approves every change.}
     \label{fig:workflow}
+\end{figure}
+
+Figure~\ref{fig:overview} shows the main page of the application, which gathers the coming
+classes, commitments, planned study blocks and deadlines, the pending tasks and the recovery
+checklist of open disruptions.
+
+\begin{figure}[H]
+    \centering
+    \screenshot[0.45]{overview.png}
+    \caption{Overview page: key figures, the next seven days with the colour code of the calendar (including catch-up tasks) and the pending tasks.}
+    \label{fig:overview}
 \end{figure}
 
 \subsection{Model, tools and data sources}
 % Model(s), tools the agent can call, data sources.
 
+\paragraph{Model.} The agent uses \texttt gpt-4.1-mini (OpenAI), accessed through the LUXIA Platform
+API provided by the course, which exposes an OpenAI-compatible chat-completion endpoint. I chose this
+model because it follows instructions and produces valid JSON reliably while being fast and
+inexpensive, which matters because the course credits are limited. Calls use temperature~0 so that the
+same input gives the same answer, and a fixed answer language (English by default, configurable).
+The model is selected in a configuration file and accessed through a small adapter, so another model
+can be used by changing one line. A rule-based mock model with the same interface answers
+offline; it is used by the automated tests and serves as a non-LLM baseline in the evaluation.
+
+\paragraph{Tools.} Rather than letting the model call tools freely, the agent follows a fixed
+workflow in which the program calls the following tools around the two LLM steps:
+\begin{itemize}[noitemsep]
+    \item \textbf{timetable expansion}: turns the weekly timetable, fixed commitments and temporary
+          unavailability into dated events;
+    \item \textbf{impact analysis}: finds the classes held during the missed period, the pending tasks
+          due during or just after it, and the deadlines for which the remaining free time is
+          insufficient;
+    \item \textbf{planning engine}: generates up to three alternative schedules;
+    \item \textbf{validator}: checks every schedule against all hard constraints;
+    \item \textbf{trade-off simulator}: plans with and without the requested availability changes to
+          detect deadlines that become impossible and to find the lightest daily limit that still
+          keeps every deadline.
+\end{itemize}
+A fixed workflow was preferred to free tool calling for three reasons: each disruption costs exactly
+two LLM calls (plus one per clarification question), the behaviour is predictable and testable, and
+the model never has the opportunity to skip a verification step.
+
+\paragraph{Data sources.} All data comes from the student and stays on their computer: courses,
+weekly timetable, study hours, fixed commitments and tasks entered in the interface. A synthetic
+dataset (one student, six courses, thirty tasks over four weeks, with prerequisites and exams) is used
+for development, demonstration and evaluation. Only the data needed for each step is sent to the
+model: today's date, course codes and names, the missed classes and the titles, deadlines and
+durations of the relevant tasks. Usernames, passwords and personal notes are never sent, and the API
+key is kept in a local configuration file excluded from version control.
+
 \subsection{Key prompts and design decisions}
 % Key prompts and the design decisions behind them.
+
+The agent uses two system prompts, one per LLM step. Both ask for a single JSON object following an
+explicit schema, so that the program can check every field.
+
+\paragraph{Interpretation prompt.} The first prompt extracts the situation from the conversation.
+Its main rules are:
+\begin{lstlisting}
+- Use only what the student said and the context. Never invent
+  dates, deadlines or courses.
+- Resolve relative dates ("yesterday", "on Tuesday") with today's
+  date from the context.
+- "start_date"/"end_date" are ONLY the days the student MISSED.
+  Future days on which they will have less time are NOT part of
+  this period: express them only as "adjustments".
+- If you cannot tell WHICH DAYS were affected, set "status" to
+  "need_info" and ask short, targeted questions (at most 2).
+- If the student says they are still unwell but gives no number
+  of hours or no end date, ask for it.
+\end{lstlisting}
+The prompt also lists a closed vocabulary of six schedule adjustments the model may return:
+reduced daily capacity, unavailable days or hours, restricted study hours, priority for a course or
+task, a deadline moved by the professor, and a new task duration. The model translates what the
+student says into these types; the program applies them. This keeps the model's role to
+understanding, while the effect on the schedule stays under program control.
+
+\paragraph{Recovery prompt.} The second prompt receives the result of the impact analysis and asks
+for catch-up tasks (with estimated durations marked as assumptions) and actions involving other
+people. Its key rules are that actions are only suggestions (the agent never contacts anyone) and that
+a deadline must be null unless it is one of the known deadlines listed in the context.
+
+\paragraph{Design decisions.} Several decisions came directly from failures observed while testing
+with the real model (Section~\ref{sec:results}):
+\begin{itemize}[noitemsep]
+    \item \textbf{Fixed answer language and temperature~0.} An instruction to ``answer in the
+          student's language'' once produced an answer in Spanish for an English message. The
+          language is now imposed explicitly.
+    \item \textbf{Precise definition of the missed period.} The model merged the days a student had
+          missed with future days on which they wanted to study less, which counted classes that had
+          not been missed. The prompt now defines the period precisely, with an example.
+    \item \textbf{Minimal context.} Only the information needed for each step is included, both for
+          privacy and to reduce the cost of each call.
+    \item \textbf{Program-written descriptions.} The sentences describing schedule changes to the
+          student (e.g.\ ``Study at most 2~h per day from Tue 01 Dec to Wed 02 Dec'') are generated by
+          the program from the validated values, not by the model, so the student reads exactly what
+          will be applied.
+\end{itemize}
 
 \subsection{Planning, acting and error handling}
 % How the agent plans, acts, and handles errors.
 
+\paragraph{Planning.} The planning engine is a rule-based heuristic, as specified in the technical
+requirements. Free study time is the student's study hours minus classes, fixed commitments,
+temporary unavailability and blocks the student locked. Each pending task receives a score: a base
+priority depending on its type (exam revision 100, graded assignment 90, \ldots, optional exercise
+20) plus an urgency bonus growing as the deadline approaches. A prerequisite inherits the score and an
+earlier effective deadline from the tasks that depend on it, and catch-up tasks, which have no
+deadline, are treated as due within a week. Tasks are then placed one by one, each in a single
+contiguous slot, after its prerequisites and before its deadline. Three strategies change only the
+order and the choice of slot:
+\begin{itemize}[noitemsep]
+    \item \textbf{Deadlines first}: deadline order, earliest slot, at most 6~h of study per day;
+    \item \textbf{Balanced load}: deadline order, least loaded day, at most 4~h per day, finishing one
+          day before each deadline when possible;
+    \item \textbf{Priority catch-up}: highest score first, up to 8~h per day.
+\end{itemize}
+Temporary capacity limits from a disruption are hard constraints for all strategies.
+Figure~\ref{fig:planner} shows a chosen plan in the week calendar of the planner.
+
+\begin{figure}[H]
+    \centering
+    \screenshot[0.45]{planner_calendar.png}
+    \caption{Planner: the chosen plan in the week calendar. Classes, fixed commitments, planned tasks and catch-up tasks have distinct colours; blocks can be dragged and locked.}
+    \label{fig:planner}
+\end{figure}
+
+\paragraph{Acting.} The agent never acts on its own. Its proposal (catch-up tasks, actions and
+schedule changes) is shown for review: the student can untick items, edit durations and limits, and
+sees the trade-off check before confirming. After confirmation, the student chooses one of the plans,
+can move blocks in the calendar (a moved block is checked, then locked) and can ask the engine to
+re-plan around the locked blocks. When sessions have passed, the student reports them as done, partly
+done or not done, and unfinished work is planned again at the next re-plan.
+
+Figure~\ref{fig:chat} shows a disruption report in which the agent asks for missing information
+before proposing anything.
+
+\begin{figure}[H]
+    \centering
+    \screenshot[0.4]{disruption_chat.png}
+    \caption{Reporting a disruption: the agent asks a clarification question (how many hours a day and until when) instead of guessing.}
+    \label{fig:chat}
+\end{figure}
+
+\paragraph{Error handling.} Errors are handled at each level, and none is silent:
+\begin{itemize}[noitemsep]
+    \item \textbf{Model errors}: network or HTTP errors are shown with a retry button; an answer that
+          is not valid JSON is requested once more, then reported. An unknown model configuration
+          raises an error instead of silently falling back to the offline mock.
+    \item \textbf{Missing information}: the agent asks at most two rounds of questions; after that it
+          continues with explicit assumptions shown to the student.
+    \item \textbf{Invalid model output}: guardrails remove invented deadlines, unknown courses or
+          tasks, past or overly long changes and inconsistent hours, clamp durations between 15 and 480
+          minutes, and list every correction in the review screen.
+    \item \textbf{Infeasible requests}: a task that cannot be placed is reported as a conflict with
+          its reason (no slot long enough, not enough time before the deadline, reduced capacity) and
+          is never placed after its deadline. Before confirming, the trade-off check warns when a
+          requested limit makes a deadline impossible, proposes the lightest limit that works, and adds
+          an ``ask for an extension'' reminder to the checklist.
+    \item \textbf{Independent validation}: every plan is re-checked by a validator that is separate
+          from the engine (overlaps, study hours, deadlines, prerequisites, daily limits, dropped tasks).
+\end{itemize}
+
 % ===========================================================================
 \section{Results and analysis}
+\label{sec:results}
 % ===========================================================================
 
 \subsection{Evaluation method}
 % How the agent was evaluated (test cases, data, metrics).
 
+The prototype was evaluated in two complementary ways.
+
+\paragraph{Automated scenarios.} A script runs predefined scenarios on the synthetic dataset (one
+student, six courses, thirty tasks over four weeks) and records, for each, a list of pass/fail checks
+corresponding to the success criteria of Table~\ref{tab:criteria}:
+\begin{itemize}[noitemsep]
+    \item \textbf{eight disruption scenarios} for the agent: an illness over two days, a missed lab, a
+          fever ``yesterday'', a missed midterm over several days, a student still unwell with a
+          reduced daily capacity, an absence combined with a priority request, a student still unwell
+          without any figure, and a vague description without dates. Each scenario defines the
+          expected period, the courses that must receive a catch-up task, the expected action types
+          and schedule changes, or the expectation that the agent asks a question. The proposed
+          recovery is then planned, and the three plans are checked by the validator;
+    \item \textbf{five planning scenarios} for the engine alone: the baseline plans, an overload with
+          eight urgent essays, sessions reported as not done, a new part-time job reducing
+          availability, and a block moved by the student before re-planning.
+\end{itemize}
+I ran the scenarios with the real model (\texttt{gpt-4.1-mini}, temperature~0) and with the
+rule-based mock as a non-LLM baseline. After the first run, I removed one check, the exact period for
+a student ``still sick'' today, because the expected answer was itself
+ambiguous: being still sick does not say whether today's classes were missed, and both readings are
+valid. I report this change here for transparency.
+
+\paragraph{Test in real conditions.} I also used the application with my own courses,
+weekly timetable, commitments and about twelve real tasks with prerequisites, and reported real
+disruptions to the agent in my own words. These sessions provided the qualitative examples below and
+revealed the failure cases that the scripted scenarios had not anticipated.
+
+In addition, 122 automated unit and interface tests check the engine, the guardrails and the user
+flows without calling the API.
+
 \subsection{Results}
 % Results with tables or figures.
 
+Table~\ref{tab:results} summarises the scripted evaluation.
+
 \begin{table}[H]
     \centering
-    \caption{Evaluation results.}
+    \caption{Checks passed per criterion, with the real model and with the rule-based baseline.}
     \label{tab:results}
-    \begin{tabular}{lc}
+    \begin{tabular}{lcc}
         \toprule
-        Criterion & Passed \\
+        Criterion & \texttt{gpt-4.1-mini} & Rule-based mock \\
         \midrule
-         & \\
+        Recovery action coverage   & 27 / 30 & 30 / 30 \\
+        Scheduling feasibility     & 12 / 12 & 12 / 12 \\
+        Adaptability               & 7 / 7   & 7 / 7   \\
+        Information reliability    & 13 / 13 & 13 / 13 \\
+        Performance ($<$ 30 s)     & 7 / 7   & 7 / 7   \\
+        \midrule
+        \textbf{Total}             & \textbf{66 / 69} & \textbf{69 / 69} \\
         \bottomrule
     \end{tabular}
 \end{table}
 
+With the real model, the agent passed 66 of the 69 checks:
+\begin{itemize}[noitemsep]
+    \item \textbf{Feasibility}: no generated plan violated any hard constraint, including the
+          temporary daily limits; in the overload scenario, the tasks that could not fit were reported
+          as conflicts with their reason instead of being placed after their deadline.
+    \item \textbf{Reliability}: the agent identified the correct period in every scenario with an
+          unambiguous expected answer, asked a question in both scenarios lacking information, and no
+          unconfirmed deadline reached the student.
+    \item \textbf{Coverage}: every affected course received a catch-up task and every expected
+          action type was proposed. The three failed checks concern when catch-up work was
+          scheduled, not what was proposed (Section~\ref{sec:failures}).
+    \item \textbf{Performance}: an answer took between 2 and 10 seconds per scenario, well below the
+          30-second requirement.
+\end{itemize}
+
+The perfect score of the rule-based mock must be read with care: its keyword rules recognise the
+phrasings used in the scenarios, which were partly written while developing it. It cannot interpret
+phrasings outside its keyword lists, such as ``I need two days where I finish before 7~pm'', which the
+real model handled during the test in real conditions. The comparison therefore shows that the
+pipeline and its guardrails work with either model, not that rules match the model's understanding
+of free text. The real model also proposed more complete recoveries: for the missed midterm, five
+catch-up tasks instead of two.
+
 \subsection{Example of the agent working well}
+\label{sec:success}
 % At least one success example.
 
-\subsection{Failure case and analysis}
+During the test in real conditions, I wrote: ``I missed all my
+classes on Monday because I was sick. I'm still sick but I need to study.'' The agent asked how many hours a day I
+could study and until when, and I answered two hours per day in addition to my classes. The agent then:
+\begin{itemize}[noitemsep]
+    \item found the two classes held on Monday in my timetable (COE2022 and CSE4057 lectures) and no
+          pending task due in the period;
+    \item proposed one catch-up task per class with an estimated duration (120 and 60 minutes) and an
+          action to get the notes and recordings of each lecture;
+    \item translated my answer into a schedule change, ``Study at most 2~h per day from Tue 01 Dec to
+          Wed 02 Dec'', with an editable number of hours.
+\end{itemize}
+After confirmation, the three proposed plans respected the limit (1.5~h on Tuesday and 2~h on
+Wednesday) and placed the catch-up work in the following days. The example shows the intended
+division of labour: the model understood an informal, incomplete message and asked for the missing
+figure, while the program found the missed classes and guaranteed the limit
+(Figure~\ref{fig:review}).
+
+\begin{figure}[H]
+    \centering
+    \screenshot[0.55]{review.png}
+    \caption{Review screen of the success example: catch-up tasks, actions and the schedule change proposed by the agent, all editable before confirmation.}
+    \label{fig:review}
+\end{figure}
+
+
+\subsection{Failure cases and analysis}
+\label{sec:failures}
 % At least one failure case, and why it occurred.
 
-\subsection{Tableau visualisations}
-% If any Tableau vis results, include them (otherwise remove this subsection).
+\paragraph{Failure 1: days not missed counted as missed.} During the test in real conditions, I
+wrote ``I was sick on Monday and missed all my classes; I'm still sick so I need to decrease the
+workload'', then, answering the agent's question, ``I need two days where I finish before 7~pm''. The
+agent set the affected period from Monday to Wednesday and reported five missed classes instead of the
+two I had actually missed.
+
+The cause was in the specification, not in a random error of the model. The JSON schema of the
+interpretation step had a single period, \texttt{start\_date}/\texttt{end\_date}, without saying
+whether it meant the days that were missed or the days affected in general. My message contained two
+different periods (the missed Monday and the two lighter days to come), and the model merged them;
+the impact analysis then looked for missed classes over the whole merged period.
+
+\emph{Fix.} The prompt now defines the period as the missed days only (past days, or today if the
+student says they miss today's classes), states that future days with less time must be expressed as
+schedule adjustments, and gives an example close to my message. As a second line of defence, the
+program clamps any period that extends into the future and records it as an assumption shown to the
+student. In the next attempt, the agent correctly reported the two Monday classes and expressed the
+lighter days as a schedule change.
+
+\paragraph{Failure 2: catch-up work scheduled after more than a week (scripted evaluation).} The
+three checks failed by the real model in Table~\ref{tab:results} have the same cause: a catch-up task
+was placed more than seven days after the disruption by the ``Priority catch-up'' or ``Balanced load''
+strategy. These failures come from the planning engine, not from the model's understanding, and no
+constraint was violated.
+
+``Within a week'' is a preference of the engine, not a hard constraint. The real model proposed more
+and longer catch-up work than the rule-based mock (for the missed midterm, five catch-up tasks instead
+of two), which fills the following week. When no free slot long enough remains in that week, or when
+higher-priority work such as exam revision is placed first by design, the engine places the catch-up
+task later rather than overlapping a class or exceeding a limit. I reproduced the behaviour without
+the API by lengthening the mock's catch-up tasks, which confirms that it depends on the amount of
+work, not on the model. Making ``catch-up within $N$ days'' an optional hard constraint is part of
+the future work.
+
+\paragraph{Other issues found during testing.} I found and fixed two further problems while
+testing with the real model. First, the same English message once received an answer in Spanish,
+because the prompt asked for ``the student's language'' and the temperature allowed different
+answers; the answer language is now imposed and the temperature set to~0. Second, when a reduced
+daily capacity was respected, the remaining work moved to the following days, which reached six hours
+of study for a student still recovering. No constraint was violated, but the plan was unsuitable: the
+application now simulates the schedule before confirmation, warns about deadlines that become
+impossible and days that become much heavier, proposes the lightest daily limit that keeps every
+deadline, and adds an ``ask for an extension'' reminder when needed.
+
+\paragraph{Lessons.} None of these failures was a hallucination such as an invented deadline or
+course. They came from the specification: an ambiguous instruction or schema field left a
+decision to the model, or a product expectation was only a preference for the engine. The lesson is
+that everything that must be stable or guaranteed has to be imposed by the program, while the model is
+used for what only it can do: reading free text and asking the right question.
 
 % ===========================================================================
 \section{Limitations and future work}
@@ -278,19 +625,81 @@ Section~\ref{sec:limitations}).
 \subsection{Limitations}
 % Limitations of the current agent (e.g. reliability, cost, scope).
 
+\paragraph{Scope.} The prototype supports one student whose data is entered manually and runs
+locally. There is no synchronisation with university platforms or calendars, so the initial setup
+(courses, timetable, tasks) takes time.
+
+\paragraph{Evaluation.} The scripted evaluation is small (eight disruption and five planning
+scenarios), each run once, on a synthetic dataset. The usefulness for students, in
+particular the time saved, was not measured, as this requires a study with real users.
+
+\paragraph{Reliability of the model.} Even at temperature~0, the model's interpretation depends on the
+wording of the message; ambiguous situations (for instance whether ``still sick'' means today's
+classes are missed) can be read in different ways. The guardrails catch invalid values but cannot
+detect a plausible yet wrong interpretation; only the student's review can.
+
+\paragraph{Planning engine.} The engine is a greedy heuristic: its plans are feasible but not optimal.
+Each task must fit in one contiguous slot, so long tasks have to be split by hand. It has no model of
+fatigue or progressive recovery, ``catch-up within a week'' is only a preference, and it cannot
+negotiate deadlines: when the student's capacity and the deadlines contradict each other, it can only
+explain the trade-off.
+
+\paragraph{Cost and dependency.} The agent depends on an external API with limited credits; each
+disruption costs at least two calls. Although only the necessary data is sent, the titles of the
+student's tasks and courses do leave their computer.
+
 \subsection{Future work}
 % Concrete next steps to address them.
 
+\begin{itemize}[noitemsep]
+    \item \textbf{User study.} Test the application with real students over several weeks to measure
+          the time spent reorganising, the share of plans actually followed, and their trust in the
+          proposals.
+    \item \textbf{Larger evaluation.} Extend the scenarios with phrasings written by other students,
+          other languages and ambiguous cases, and repeat each run to measure the variability of the
+          model's answers.
+    \item \textbf{Better handling of ambiguity.} Ask a targeted question when the period is ambiguous
+          (``Did you also miss today's classes?'') instead of choosing one reading.
+    \item \textbf{Progressive recovery.} Let the daily limit increase gradually after an illness
+          (for example 2~h, then 4~h, then normal) and make ``catch-up within N days'' an optional hard
+          constraint.
+    \item \textbf{Better plans.} Replace the greedy heuristic with an optimisation solver and allow
+          long tasks to be split automatically into several sessions.
+    \item \textbf{Integrations.} Import the timetable and deadlines from the university's learning
+          platform and calendar, and prepare draft messages (an extension request for example) that the
+          student can review and send.
+\end{itemize}
+
 % ===========================================================================
-\section*{References}
-\addcontentsline{toc}{section}{References}
+% The bibliography below prints its own "References" heading.
 % ===========================================================================
 % All papers, tools, libraries and datasets used.
 
-% Uncomment once the first reference is added (an empty list does not compile).
-% \begin{thebibliography}{99}
-%     \bibitem{key} Author, \emph{Title}, Year. \url{https://...}
-% \end{thebibliography}
+\addcontentsline{toc}{section}{References}
+\begin{thebibliography}{99}
+    \bibitem{openai} OpenAI, \emph{GPT-4.1 mini} language model, accessed through the LUXIA Platform
+          API provided by the course. \url{https://platform.luxiacloud.com}
+    \bibitem{python} Python 3.11, programming language. \url{https://www.python.org}
+    \bibitem{streamlit} Streamlit 1.67, open-source Python framework for data and web applications.
+          \url{https://streamlit.io}
+    \bibitem{calendar} streamlit-calendar 1.5, Streamlit component wrapping the FullCalendar
+          library. \url{https://github.com/im-perativa/streamlit-calendar}
+    \bibitem{fullcalendar} FullCalendar, JavaScript calendar library. \url{https://fullcalendar.io}
+    \bibitem{sqlite} SQLite, embedded relational database. \url{https://www.sqlite.org}
+    \bibitem{pandas} pandas 3.1, Python data analysis library, used for the editable tables of the
+          interface. \url{https://pandas.pydata.org}
+    \bibitem{requests} Requests 2.34, HTTP library for Python, used to call the LUXIA API.
+          \url{https://github.com/psf/requests}
+    \bibitem{bcrypt} bcrypt 5.0, password hashing library. \url{https://github.com/pyca/bcrypt}
+    \bibitem{dotenv} python-dotenv 1.2, loading of the local configuration file (API key, model).
+          \url{https://github.com/theskumar/python-dotenv}
+    \bibitem{pytest} pytest 9.2, Python testing framework, used for the automated tests.
+          \url{https://docs.pytest.org}
+    \bibitem{dataset} Synthetic evaluation dataset, created for this project: one fictional student
+          with six courses, a weekly timetable, study hours, fixed commitments (part-time job,
+          sport, two exams) and thirty tasks over four weeks, including prerequisites and estimated
+          durations.
+\end{thebibliography}
 
 % ===========================================================================
 % \appendix

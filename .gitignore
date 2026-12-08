@@ -27,3 +27,7 @@ report/*.fdb_latexmk
 report/*.out
 report/*.synctex.gz
 report/*.toc
+
+# Windows temporary and download marker files
+*:Zone.Identifier
+*.TMP

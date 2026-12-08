@@ -1,0 +1,21 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>CatchUp colour palette</title>
+<style>
+  body { background:#FBF6F2; color:#3B2420; font-family:sans-serif; margin:40px; }
+  h1, h2 { font-family:serif; }
+  .row { display:flex; gap:40px; flex-wrap:wrap; }
+  .card { display:flex; flex-direction:column; gap:4px; width:180px; }
+  .swatch { height:70px; border-radius:10px; border:2px solid #E3CBBE; }
+  code { font-size:1.2em; cursor:pointer; user-select:all; }
+  small { color:#7A6560; }
+</style></head><body>
+<h1>CatchUp colour palette</h1>
+<p><small>Click a code to copy it.</small></p>
+<h2>Main palette</h2><div class='row'><div class="card"><div class="swatch" style="background:#D5A18A"></div><b>Powder pink</b><code title="Click to copy">#D5A18A</code><small>Catch-up tasks, warnings</small></div><div class="card"><div class="swatch" style="background:#AA5C56"></div><b>Clay rose</b><code title="Click to copy">#AA5C56</code><small>Primary: buttons, classes</small></div><div class="card"><div class="swatch" style="background:#928238"></div><b>Golden sage</b><code title="Click to copy">#928238</code><small>Planned tasks, success</small></div><div class="card"><div class="swatch" style="background:#651F18"></div><b>Oxblood</b><code title="Click to copy">#651F18</code><small>Exams, errors, links</small></div><div class="card"><div class="swatch" style="background:#4F4824"></div><b>Smoked moss</b><code title="Click to copy">#4F4824</code><small>Sidebar, fixed commitments</small></div></div><h2>Backgrounds and text</h2><div class='row'><div class="card"><div class="swatch" style="background:#FBF6F2"></div><b>Cream</b><code title="Click to copy">#FBF6F2</code><small>Main background</small></div><div class="card"><div class="swatch" style="background:#F2E3DA"></div><b>Light pink</b><code title="Click to copy">#F2E3DA</code><small>Cards, inputs</small></div><div class="card"><div class="swatch" style="background:#E3CBBE"></div><b>Border</b><code title="Click to copy">#E3CBBE</code><small>Borders</small></div><div class="card"><div class="swatch" style="background:#3B2420"></div><b>Main text</b><code title="Click to copy">#3B2420</code><small>Text</small></div><div class="card"><div class="swatch" style="background:#7A6560"></div><b>Grey text</b><code title="Click to copy">#7A6560</code><small>Secondary text</small></div></div><h2>Light variants</h2><div class='row'><div class="card"><div class="swatch" style="background:#F3DCD7"></div><b>Rose light</b><code title="Click to copy">#F3DCD7</code><small>Error background</small></div><div class="card"><div class="swatch" style="background:#F6E6DD"></div><b>Pink light</b><code title="Click to copy">#F6E6DD</code><small>Warning background</small></div><div class="card"><div class="swatch" style="background:#ECE8D2"></div><b>Sage light</b><code title="Click to copy">#ECE8D2</code><small>Success background</small></div><div class="card"><div class="swatch" style="background:#DCD6B4"></div><b>Sage pale</b><code title="Click to copy">#DCD6B4</code><small>Study hours</small></div><div class="card"><div class="swatch" style="background:#EEEBE0"></div><b>Moss light</b><code title="Click to copy">#EEEBE0</code><small>Info background</small></div></div><h2>Slide colour code</h2><div class='row'><div class="card"><div class="swatch" style="background:#AA5C56"></div><b>LLM</b><code title="Click to copy">#AA5C56</code><small>LLM steps</small></div><div class="card"><div class="swatch" style="background:#928238"></div><b>Code</b><code title="Click to copy">#928238</code><small>Deterministic code</small></div><div class="card"><div class="swatch" style="background:#4F4824"></div><b>Student</b><code title="Click to copy">#4F4824</code><small>Student actions</small></div><div class="card"><div class="swatch" style="background:#651F18"></div><b>Failures</b><code title="Click to copy">#651F18</code><small>Failure cases</small></div></div>
+<script>
+  document.querySelectorAll("code").forEach(c => c.onclick = () => {
+    navigator.clipboard.writeText(c.textContent);
+    const old = c.textContent; c.textContent = "Copied!"; setTimeout(() => c.textContent = old, 800);
+  });
+</script>
+</body></html>
